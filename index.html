@@ -166,7 +166,7 @@
 
     /* Search */
     .header-search {
-      flex: 1;
+      flex: 1 1 auto;
       max-width: 320px;
       margin: 0 auto;
     }
@@ -198,7 +198,7 @@
     .search-wrap input::placeholder { color: var(--tx-2); }
 
     /* Header right */
-    .header-right { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+    .header-right { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex-shrink: 0; }
 
     .badge-countdown {
       display: flex;
@@ -350,6 +350,7 @@
       align-items: center;
       justify-content: space-between;
       gap: var(--sp-3);
+      flex-wrap: wrap;
     }
 
     .tabs {
@@ -359,7 +360,10 @@
       border: 1px solid var(--bdr-1);
       border-radius: var(--r-lg);
       padding: 3px;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
+    .tabs::-webkit-scrollbar { display: none; }
 
     .tab {
       padding: 5px 14px;
@@ -1130,6 +1134,12 @@ async function fetchAllFeeds() {
   );
 }
 
+function isIndustryNews(title) {
+  if (/第\d+話/.test(title)) return false;
+  const exclude = ['あらすじ', '先行カット', '放送直前', '見逃し配信', 'プレイ日記', '攻略', 'アップデート情報', 'パッチノート', '生放送', 'ノンクレジット'];
+  return !exclude.some(k => title.includes(k));
+}
+
 async function fetchFeed(src) {
   // Method 1: rss2json
   try {
@@ -1138,7 +1148,9 @@ async function fetchFeed(src) {
     if (r.ok) {
       const d = await r.json();
       if (d.status === 'ok' && d.items?.length) {
-        return d.items.map(it => makeArt(it.title, it.link, stripHtml(it.description || it.content || ''), it.pubDate, src));
+        return d.items
+          .filter(it => isIndustryNews(it.title))
+          .map(it => makeArt(it.title, it.link, stripHtml(it.description || it.content || ''), it.pubDate, src));
       }
     }
   } catch {}
@@ -1167,14 +1179,16 @@ function parseXml(xml, src) {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   const isAtom = !!doc.querySelector('feed');
   const items = Array.from(doc.querySelectorAll(isAtom ? 'entry' : 'item'));
-  return items.slice(0, 20).map(el => {
-    const title  = el.querySelector('title')?.textContent?.trim() || '';
-    const linkEl = el.querySelector('link');
-    const link   = linkEl?.getAttribute('href') || linkEl?.textContent?.trim() || '#';
-    const desc   = el.querySelector('description, summary, content')?.textContent?.trim() || '';
-    const date   = el.querySelector('pubDate, published, updated')?.textContent?.trim() || '';
-    return makeArt(title, link, stripHtml(desc), date, src);
-  });
+  return items.slice(0, 20)
+    .map(el => {
+      const title  = el.querySelector('title')?.textContent?.trim() || '';
+      const linkEl = el.querySelector('link');
+      const link   = linkEl?.getAttribute('href') || linkEl?.textContent?.trim() || '#';
+      const desc   = el.querySelector('description, summary, content')?.textContent?.trim() || '';
+      const date   = el.querySelector('pubDate, published, updated')?.textContent?.trim() || '';
+      return makeArt(title, link, stripHtml(desc), date, src);
+    })
+    .filter(a => isIndustryNews(a.title));
 }
 
 function makeArt(title, link, description, date, src) {
